@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FX/VFX Hub Runner</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #13161e;
+    --panel-2: #1a1e28;
+    --border: #262b38;
+    --text: #e6e8ee;
+    --muted: #8a93a6;
+    --accent: #00e0c6;
+    --accent-2: #ff3e9a;
+    --danger: #ff5a5f;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 800px at 20% -10%, #171b28 0%, var(--bg) 60%) fixed;
+    color: var(--text);
+    font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 16px;
+    padding: 16px;
+  }
+  @media (max-width: 900px) {
+    body { grid-template-columns: 1fr; }
+  }
+  header {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; gap: 12px;
+    padding: 4px 4px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  header .title {
+    font-weight: 700; font-size: 15px; letter-spacing: 0.2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  header .sub { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  button {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 12px; cursor: pointer; font: inherit;
+    transition: border-color 120ms, background 120ms, transform 60ms;
+  }
+  button:hover { border-color: #3a4256; }
+  button:active { transform: translateY(1px); }
+  button.primary {
+    background: linear-gradient(180deg, #0ee0c6 0%, #00b79e 100%);
+    color: #06211f; border-color: transparent; font-weight: 600;
+  }
+  button.primary:hover { filter: brightness(1.05); }
+  button.ghost { background: transparent; }
+  button.danger { color: #ffd0d1; border-color: #4a2026; background: #2a0f12; }
+  .stage {
+    position: relative;
+    background: #000;
+    border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+    min-height: 420px;
+    display: grid; place-items: center;
+  }
+  #canvas { width: 100%; height: 100%; display: block; }
+  .stage .overlay {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    background: rgba(8,10,14,0.55);
+    backdrop-filter: blur(6px);
+    text-align: center; padding: 24px;
+  }
+  .stage .overlay.hidden { display: none; }
+  .stage .overlay .big { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+  .stage .overlay .hint { color: var(--muted); font-size: 12px; max-width: 360px; }
+  .stage .hud {
+    position: absolute; left: 10px; bottom: 10px;
+    background: rgba(0,0,0,0.5); backdrop-filter: blur(6px);
+    padding: 4px 8px; border-radius: 6px; font-size: 11px; color: #cfd4e0;
+    border: 1px solid var(--border);
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+    display: flex; flex-direction: column;
+    max-height: calc(100vh - 32px);
+  }
+  .panel .head {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    position: sticky; top: 0; background: var(--panel);
+  }
+  .panel .head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .panel .body { overflow-y: auto; padding: 8px; }
+  .fx {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 10px; margin-bottom: 8px; overflow: hidden;
+  }
+  .fx .fx-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px; cursor: pointer; user-select: none;
+  }
+  .fx .fx-head .name { font-weight: 600; font-size: 12.5px; }
+  .fx .fx-head .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #444; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+  }
+  .fx.enabled .fx-head .dot { background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  .fx .fx-head .chev { margin-left: auto; color: var(--muted); font-size: 11px; transition: transform 160ms; }
+  .fx.open .fx-head .chev { transform: rotate(90deg); }
+  .fx .fx-body { display: none; padding: 4px 10px 10px; border-top: 1px solid var(--border); }
+  .fx.open .fx-body { display: block; }
+  .row { display: grid; grid-template-columns: 110px 1fr 46px; gap: 8px; align-items: center; margin: 6px 0; }
+  .row label { color: var(--muted); font-size: 11.5px; }
+  .row input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .row .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 11.5px; color: #cfd4e0; }
+  .row input[type="color"] { width: 44px; height: 24px; background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 0; cursor: pointer; }
+  .fx-row-toggle {
+    display: flex; align-items: center; gap: 8px; margin: 2px 0 8px;
+    font-size: 11.5px; color: var(--muted);
+  }
+  .switch {
+    position: relative; width: 32px; height: 18px; background: #232838;
+    border-radius: 999px; border: 1px solid var(--border); cursor: pointer;
+    transition: background 160ms;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 1px; left: 1px;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #6a7489; transition: left 160ms, background 160ms;
+  }
+  .switch.on { background: #003f37; border-color: #005e52; }
+  .switch.on::after { left: 15px; background: var(--accent); }
+  .foot { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  .foot button { flex: 1; }
+  .err {
+    position: absolute; left: 10px; top: 10px; right: 10px;
+    background: #2a0f12; border: 1px solid #4a2026; color: #ffd0d1;
+    padding: 8px 10px; border-radius: 8px; font-size: 12px;
+    display: none;
+  }
+  .err.show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">FX/VFX Hub Runner</div>
+  <div class="sub">WebGL preview of the OBS plugin's effect pipeline</div>
+  <div class="spacer"></div>
+  <button id="btn-start" class="primary">Start Camera</button>
+  <button id="btn-stop" class="ghost" disabled>Stop</button>
+</header>
+
+<div class="stage">
+  <canvas id="canvas"></canvas>
+  <div class="overlay" id="overlay">
+    <div>
+      <div class="big">Click <b>Start Camera</b> to preview effects</div>
+      <div class="hint">Your webcam feed stays local. Nothing is uploaded.</div>
+    </div>
+  </div>
+  <div class="hud" id="hud">—</div>
+  <div class="err" id="err"></div>
+</div>
+
+<aside class="panel">
+  <div class="head">
+    <h2>Effects Pipeline</h2>
+    <span style="color:var(--muted);font-size:11px">top &rarr; bottom order</span>
+  </div>
+  <div class="body" id="fx-list"></div>
+  <div class="foot">
+    <button id="btn-reset" class="ghost">Reset Params</button>
+    <button id="btn-disable-all" class="ghost">Disable All</button>
+  </div>
+</aside>
+
+<script>
+"use strict";
+
+/* ========================================================================
+   FX definitions — mirrors src/obs-kinect/FxVfxHub/Effects/*
+   ======================================================================== */
+
+const VS_SRC = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+const FS_COPY = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform bool uFlipY;
+out vec4 fragColor;
+void main() {
+  vec2 uv = uFlipY ? vec2(vUv.x, 1.0 - vUv.y) : vUv;
+  fragColor = texture(uTex, uv);
+}`;
+
+const FX = [
+  {
+    id: "colorgrading",
+    name: "Color Grading",
+    enabled: false,
+    open: true,
+    params: {
+      hueShift:   { label: "Hue shift",  min: -180, max: 180, step: 1,    value: 0 },
+      saturation: { label: "Saturation", min: 0,    max: 3,   step: 0.01, value: 1 },
+      brightness: { label: "Brightness", min: -1,   max: 1,   step: 0.01, value: 0 },
+      contrast:   { label: "Contrast",   min: 0,    max: 3,   step: 0.01, value: 1 },
+      gamma:      { label: "Gamma",      min: 0.1,  max: 5,   step: 0.01, value: 1 }
+    },
+    fs: `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform float uHue, uSat, uBri, uCon, uGam;
+out vec4 fragColor;
+vec3 rgb2hsv(vec3 c) {
+  float cmax = max(c.r, max(c.g, c.b));
+  float cmin = min(c.r, min(c.g, c.b));
+  float d = cmax - cmin;
+  float h = 0.0;
+  if (d > 0.0) {
+    if (cmax == c.r)      h = mod((c.g - c.b) / d, 6.0) / 6.0;
+    else if (cmax == c.g) h = ((c.b - c.r) / d + 2.0) / 6.0;
+    else                  h = ((c.r - c.g) / d + 4.0) / 6.0;
+  }
+  if (h < 0.0) h += 1.0;
+  float s = cmax > 0.0 ? d / cmax : 0.0;
+  return vec3(h, s, cmax);
+}
+vec3 hsv2rgb(vec3 hsv) {
+  float h = hsv.x * 6.0, s = hsv.y, v = hsv.z;
+  float c = v * s;
+  float x = c * (1.0 - abs(mod(h, 2.0) - 1.0));
+  float m = v - c;
+  vec3 rgb;
+  if      (h < 1.0) rgb = vec3(c, x, 0);
+  else if (h < 2.0) rgb = vec3(x, c, 0);
+  else if (h < 3.0) rgb = vec3(0, c, x);
+  else if (h < 4.0) rgb = vec3(0, x, c);
+  else if (h < 5.0) rgb = vec3(x, 0, c);
+  else              rgb = vec3(c, 0, x);
+  return rgb + vec3(m);
+}
+void main() {
+  vec4 color = texture(uTex, vUv);
+  vec3 hsv = rgb2hsv(color.rgb);
+  hsv.x = mod(hsv.x + uHue / 360.0 + 1.0, 1.0);
+  hsv.y = clamp(hsv.y * uSat, 0.0, 1.0);
+  vec3 rgb = hsv2rgb(hsv);
+  rgb = (rgb - 0.5) * uCon + 0.5 + uBri;
+  rgb = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / uGam));
+  fragColor = vec4(clamp(rgb, 0.0, 1.0), color.a);
+}`,
+    setUniforms(gl, p, params) {
+      gl.uniform1f(gl.getUniformLocation(p, "uHue"), params.hueShift.value);
+      gl.uniform1f(gl.getUniformLocation(p, "uSat"), params.saturation.value);
+      gl.uniform1f(gl.getUniformLocation(p, "uBri"), params.brightness.value);
+      gl.uniform1f(gl.getUniformLocation(p, "uCon"), params.contrast.value);
+      gl.uniform1f(gl.getUniformLocation(p, "uGam"), params.gamma.value);
+    }
+  },
+
+  {
+    id: "edgeglow",
+    name: "Edge Glow",
+    enabled: false,
+    open: true,
+    params: {
+      threshold: { label: "Edge threshold", min: 0, max: 1, step: 0.01, value: 0.1 },
+      intensity: { label: "Glow intensity", min: 0, max: 5, step: 0.05, value: 2 },
+      color:     { label: "Glow color",    type: "color", value: "#00ffff" }
+    },
+    fs: `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uInv;
+uniform float uThresh, uIntensity;
+uniform vec3 uColor;
+out vec4 fragColor;
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main() {
+  vec2 o = uInv;
+  float tl = lum(texture(uTex, vUv + vec2(-o.x,-o.y)).rgb);
+  float tm = lum(texture(uTex, vUv + vec2( 0, -o.y)).rgb);
+  float tr = lum(texture(uTex, vUv + vec2( o.x,-o.y)).rgb);
+  float ml = lum(texture(uTex, vUv + vec2(-o.x, 0 )).rgb);
+  float mr = lum(texture(uTex, vUv + vec2( o.x, 0 )).rgb);
+  float bl = lum(texture(uTex, vUv + vec2(-o.x, o.y)).rgb);
+  float bm = lum(texture(uTex, vUv + vec2( 0,   o.y)).rgb);
+  float br = lum(texture(uTex, vUv + vec2( o.x, o.y)).rgb);
+  float gx = -tl - 2.0*ml - bl + tr + 2.0*mr + br;
+  float gy = -tl - 2.0*tm - tr + bl + 2.0*bm + br;
+  float e = sqrt(gx*gx + gy*gy);
+  float g = smoothstep(uThresh, uThresh + 0.1, e) * uIntensity;
+  vec4 c = texture(uTex, vUv);
+  fragColor = vec4(clamp(c.rgb + uColor * g, 0.0, 1.0), c.a);
+}`,
+    setUniforms(gl, p, params, ctx) {
+      gl.uniform2f(gl.getUniformLocation(p, "uInv"), 1 / ctx.w, 1 / ctx.h);
+      gl.uniform1f(gl.getUniformLocation(p, "uThresh"), params.threshold.value);
+      gl.uniform1f(gl.getUniformLocation(p, "uIntensity"), params.intensity.value);
+      const c = hexToRgb(params.color.value);
+      gl.uniform3f(gl.getUniformLocation(p, "uColor"), c.r, c.g, c.b);
+    }
+  },
+
+  {
+    id: "chromaber",
+    name: "Chromatic Aberration",
+    enabled: false,
+    open: true,
+    params: {
+      intensity: { label: "Intensity", min: 0, max: 0.1, step: 0.001, value: 0.015 }
+    },
+    fs: `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform float uIntensity;
+out vec4 fragColor;
+void main() {
+  vec2 dir = vUv - vec2(0.5);
+  float r = texture(uTex, vUv + dir * uIntensity).r;
+  float g = texture(uTex, vUv).g;
+  float b = texture(uTex, vUv - dir * uIntensity).b;
+  float a = texture(uTex, vUv).a;
+  fragColor = vec4(r, g, b, a);
+}`,
+    setUniforms(gl, p, params) {
+      gl.uniform1f(gl.getUniformLocation(p, "uIntensity"), params.intensity.value);
+    }
+  },
+
+  {
+    id: "pixelate",
+    name: "Pixelate",
+    enabled: false,
+    open: true,
+    params: {
+      blockSize: { label: "Block size", min: 1, max: 64, step: 1, value: 8 }
+    },
+    fs: `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uInv;
+uniform float uBlock;
+out vec4 fragColor;
+void main() {
+  vec2 bs = uInv * uBlock;
+  vec2 uv = floor(vUv / bs) * bs + bs * 0.5;
+  fragColor = texture(uTex, uv);
+}`,
+    setUniforms(gl, p, params, ctx) {
+      gl.uniform2f(gl.getUniformLocation(p, "uInv"), 1 / ctx.w, 1 / ctx.h);
+      gl.uniform1f(gl.getUniformLocation(p, "uBlock"), params.blockSize.value);
+    }
+  },
+
+  {
+    id: "motiontrail",
+    name: "Motion Trail",
+    enabled: false,
+    open: true,
+    params: {
+      decay: { label: "Trail decay", min: 0, max: 0.99, step: 0.01, value: 0.7 }
+    },
+    fs: `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uCurrent;
+uniform sampler2D uPrev;
+uniform float uDecay;
+out vec4 fragColor;
+void main() {
+  vec4 c = texture(uCurrent, vUv);
+  vec4 p = texture(uPrev, vUv);
+  fragColor = mix(c, p, uDecay);
+}`,
+    needsPrev: true,
+    setUniforms(gl, p, params) {
+      gl.uniform1f(gl.getUniformLocation(p, "uDecay"), params.decay.value);
+      gl.uniform1i(gl.getUniformLocation(p, "uCurrent"), 0);
+      gl.uniform1i(gl.getUniformLocation(p, "uPrev"), 1);
+    }
+  }
+];
+
+function hexToRgb(h) {
+  const n = parseInt(h.slice(1), 16);
+  return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
+}
+
+/* ========================================================================
+   Renderer
+   ======================================================================== */
+
+class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: false });
+    if (!gl) throw new Error("WebGL2 not supported in this browser");
+    this.gl = gl;
+
+    this.quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+
+    this.copyProg = this._compile(VS_SRC, FS_COPY);
+    this.programs = new Map();
+    for (const fx of FX) this.programs.set(fx.id, this._compile(VS_SRC, fx.fs));
+
+    this.camTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.camTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    this.fboA = this._makeFbo(2, 2);
+    this.fboB = this._makeFbo(2, 2);
+    this.trail = this._makeFbo(2, 2);
+    this.w = 0; this.h = 0;
+  }
+
+  _compile(vs, fs) {
+    const gl = this.gl;
+    const v = this._shader(gl.VERTEX_SHADER, vs);
+    const f = this._shader(gl.FRAGMENT_SHADER, fs);
+    const p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f);
+    gl.bindAttribLocation(p, 0, "aPos");
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      throw new Error("Link error: " + gl.getProgramInfoLog(p));
+    return p;
+  }
+
+  _shader(type, src) {
+    const gl = this.gl;
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+      throw new Error("Shader error:\n" + gl.getShaderInfoLog(s) + "\n---\n" + src);
+    return s;
+  }
+
+  _makeFbo(w, h) {
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { fb, tex, w, h };
+  }
+
+  _resizeFbo(fbo, w, h) {
+    if (fbo.w === w && fbo.h === h) return;
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, fbo.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    fbo.w = w; fbo.h = h;
+  }
+
+  _resize(w, h) {
+    if (this.w === w && this.h === h) return;
+    this.w = w; this.h = h;
+    this.canvas.width = w; this.canvas.height = h;
+    this._resizeFbo(this.fboA, w, h);
+    this._resizeFbo(this.fboB, w, h);
+    this._resizeFbo(this.trail, w, h);
+  }
+
+  _bindQuad(program) {
+    const gl = this.gl;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  _drawToFbo(fbo, program, srcTex, extra = null, flipY = false) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fb);
+    gl.viewport(0, 0, fbo.w, fbo.h);
+    this._bindQuad(program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    if (program === this.copyProg) {
+      gl.uniform1i(gl.getUniformLocation(program, "uTex"), 0);
+      gl.uniform1i(gl.getUniformLocation(program, "uFlipY"), flipY ? 1 : 0);
+    }
+    if (extra) extra();
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  _drawToScreen(program, srcTex, flipY = false) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    this._bindQuad(program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.uniform1i(gl.getUniformLocation(program, "uTex"), 0);
+    gl.uniform1i(gl.getUniformLocation(program, "uFlipY"), flipY ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  render(video) {
+    const gl = this.gl;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return;
+    this._resize(vw, vh);
+
+    // Upload webcam frame
+    gl.bindTexture(gl.TEXTURE_2D, this.camTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+
+    // Copy camera to fboA (acts as input to pipeline)
+    this._drawToFbo(this.fboA, this.copyProg, this.camTex);
+
+    const enabled = FX.filter(fx => fx.enabled);
+    let src = this.fboA, dst = this.fboB;
+    const ctx = { w: this.w, h: this.h };
+
+    for (const fx of enabled) {
+      const prog = this.programs.get(fx.id);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+      gl.viewport(0, 0, dst.w, dst.h);
+      this._bindQuad(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, src.tex);
+      gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
+      if (fx.needsPrev) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.trail.tex);
+      }
+      fx.setUniforms(gl, prog, fx.params, ctx);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      if (fx.needsPrev) {
+        // Save result as new trail for next frame
+        this._drawToFbo(this.trail, this.copyProg, dst.tex);
+      }
+
+      const tmp = src; src = dst; dst = tmp;
+    }
+
+    // Final blit to canvas
+    this._drawToScreen(this.copyProg, src.tex);
+  }
+}
+
+/* ========================================================================
+   UI
+   ======================================================================== */
+
+const canvas = document.getElementById("canvas");
+const overlay = document.getElementById("overlay");
+const hud = document.getElementById("hud");
+const err = document.getElementById("err");
+const btnStart = document.getElementById("btn-start");
+const btnStop = document.getElementById("btn-stop");
+const btnReset = document.getElementById("btn-reset");
+const btnDisableAll = document.getElementById("btn-disable-all");
+const fxList = document.getElementById("fx-list");
+
+let renderer = null;
+let video = null;
+let stream = null;
+let raf = 0;
+let lastT = 0, fps = 0, fpsAccum = 0, fpsFrames = 0;
+
+function showError(msg) {
+  err.textContent = msg;
+  err.classList.add("show");
+}
+function clearError() { err.classList.remove("show"); }
+
+function buildUI() {
+  for (const fx of FX) {
+    const el = document.createElement("div");
+    el.className = "fx" + (fx.enabled ? " enabled" : "") + (fx.open ? " open" : "");
+    el.innerHTML = `
+      <div class="fx-head">
+        <span class="dot"></span>
+        <span class="name">${fx.name}</span>
+        <span class="chev">&#9654;</span>
+      </div>
+      <div class="fx-body">
+        <div class="fx-row-toggle">
+          <div class="switch${fx.enabled ? " on" : ""}" data-toggle></div>
+          <span>Enable</span>
+        </div>
+      </div>
+    `;
+    const body = el.querySelector(".fx-body");
+    for (const [key, p] of Object.entries(fx.params)) {
+      const row = document.createElement("div");
+      row.className = "row";
+      if (p.type === "color") {
+        row.innerHTML = `<label>${p.label}</label><input type="color" value="${p.value}"><span class="val"></span>`;
+        const input = row.querySelector("input");
+        input.addEventListener("input", () => { p.value = input.value; });
+      } else {
+        row.innerHTML = `
+          <label>${p.label}</label>
+          <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}">
+          <span class="val">${fmt(p.value)}</span>`;
+        const input = row.querySelector("input");
+        const val = row.querySelector(".val");
+        input.addEventListener("input", () => {
+          p.value = parseFloat(input.value);
+          val.textContent = fmt(p.value);
+        });
+      }
+      body.appendChild(row);
+    }
+    el.querySelector(".fx-head").addEventListener("click", (e) => {
+      if (e.target.closest("[data-toggle]")) return;
+      el.classList.toggle("open");
+      fx.open = el.classList.contains("open");
+    });
+    el.querySelector("[data-toggle]").addEventListener("click", (e) => {
+      e.stopPropagation();
+      fx.enabled = !fx.enabled;
+      e.currentTarget.classList.toggle("on", fx.enabled);
+      el.classList.toggle("enabled", fx.enabled);
+    });
+    fxList.appendChild(el);
+    fx._el = el;
+  }
+}
+
+function fmt(v) {
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  if (Math.abs(n) >= 100) return n.toFixed(0);
+  if (Math.abs(n) >= 10)  return n.toFixed(1);
+  if (Math.abs(n) >= 1)   return n.toFixed(2);
+  return n.toFixed(3);
+}
+
+function resetAll() {
+  const defaults = [
+    { hueShift: 0, saturation: 1, brightness: 0, contrast: 1, gamma: 1 },
+    { threshold: 0.1, intensity: 2, color: "#00ffff" },
+    { intensity: 0.015 },
+    { blockSize: 8 },
+    { decay: 0.7 }
+  ];
+  FX.forEach((fx, i) => {
+    for (const [key, p] of Object.entries(fx.params)) {
+      if (defaults[i][key] !== undefined) p.value = defaults[i][key];
+    }
+    const inputs = fx._el.querySelectorAll(".row input");
+    for (const inp of inputs) {
+      const key = inp.closest(".row").querySelector("label").textContent;
+      const param = Object.values(fx.params).find(p => p.label === key);
+      if (!param) continue;
+      inp.value = param.value;
+      const val = inp.closest(".row").querySelector(".val");
+      if (val) val.textContent = fmt(param.value);
+    }
+  });
+}
+
+function disableAll() {
+  for (const fx of FX) {
+    fx.enabled = false;
+    fx._el.classList.remove("enabled");
+    fx._el.querySelector("[data-toggle]").classList.remove("on");
+  }
+}
+
+async function startCamera() {
+  clearError();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: false
+    });
+  } catch (e) {
+    showError("Camera access denied or unavailable: " + e.message);
+    return;
+  }
+
+  video = document.createElement("video");
+  video.autoplay = true;
+  video.playsInline = true;
+  video.muted = true;
+  video.srcObject = stream;
+  await new Promise(res => {
+    video.addEventListener("loadedmetadata", () => { video.play().then(res); }, { once: true });
+  });
+
+  try {
+    renderer = new Renderer(canvas);
+  } catch (e) {
+    showError(e.message);
+    stopCamera();
+    return;
+  }
+
+  overlay.classList.add("hidden");
+  btnStart.disabled = true;
+  btnStop.disabled = false;
+  lastT = performance.now();
+  loop();
+}
+
+function stopCamera() {
+  cancelAnimationFrame(raf);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  video = null;
+  overlay.classList.remove("hidden");
+  btnStart.disabled = false;
+  btnStop.disabled = true;
+  hud.textContent = "—";
+}
+
+function loop() {
+  raf = requestAnimationFrame(loop);
+  if (!video || !renderer) return;
+  renderer.render(video);
+  const now = performance.now();
+  fpsAccum += (now - lastT); fpsFrames++;
+  lastT = now;
+  if (fpsAccum > 500) {
+    fps = 1000 * fpsFrames / fpsAccum;
+    fpsAccum = 0; fpsFrames = 0;
+    const enabled = FX.filter(f => f.enabled).length;
+    hud.textContent = `${renderer.w}×${renderer.h} • ${fps.toFixed(0)} fps • ${enabled}/${FX.length} effects`;
+  }
+}
+
+btnStart.addEventListener("click", startCamera);
+btnStop.addEventListener("click", stopCamera);
+btnReset.addEventListener("click", resetAll);
+btnDisableAll.addEventListener("click", disableAll);
+
+buildUI();
+</script>
+</body>
+</html>
